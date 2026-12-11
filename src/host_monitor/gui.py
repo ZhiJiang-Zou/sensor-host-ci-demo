@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import tkinter as tk
-from tkinter import scrolledtext, ttk
+from tkinter import filedialog, messagebox, scrolledtext, ttk
 
+from host_monitor.exporter import export_records_to_csv
 from host_monitor.monitor import MonitorEngine
 from host_monitor.simulator import SimulatedMCU
 
@@ -107,8 +108,25 @@ class SensorMonitorApp:
         self.log_box.pack(fill=tk.BOTH, expand=True)
 
     def _build_toolbar_extra(self, parent: ttk.Frame) -> None:
-        """Extension hook for extra toolbar actions."""
-        _ = parent
+        """Add CSV export button to the toolbar."""
+        ttk.Button(parent, text="导出 CSV", command=self._export_csv).pack(
+            side=tk.RIGHT, padx=4
+        )
+
+    def _export_csv(self) -> None:
+        if not self.engine.history:
+            messagebox.showinfo("提示", "当前没有可导出的采集数据，请先启动采集。")
+            return
+        file_path = filedialog.asksaveasfilename(
+            title="导出传感器历史数据",
+            defaultextension=".csv",
+            filetypes=[("CSV 文件", "*.csv")],
+            initialfile="sensor_telemetry.csv",
+        )
+        if not file_path:
+            return
+        count = export_records_to_csv(self.engine.history, file_path)
+        messagebox.showinfo("导出成功", f"已导出 {count} 条采集记录到:\n{file_path}")
 
     def _create_card(
         self, parent: ttk.Frame, title: str, var: tk.StringVar
