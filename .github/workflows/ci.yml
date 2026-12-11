@@ -1,0 +1,84 @@
+name: Sensor Host CI
+
+# 触发条件：
+# 1. 代码推送到 main 分支时（包含 PR 合入 main 之后）
+# 2. 向 main 分支发起或更新 Pull Request 时
+# 3. 在 GitHub Actions 页面手动点击 "Run workflow" 时
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  # 任务 1：代码风格与静态检查
+  lint:
+    name: 代码规范检查 (Ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - name: 拉取代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 安装 Ruff
+        run: pip install ruff
+
+      - name: 执行静态检查
+        run: ruff check .
+
+  # 任务 2：Linux + Windows 双平台单元测试与冒烟测试
+  test:
+    name: 单元测试 (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: 拉取代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 安装测试框架 pytest
+        run: pip install pytest
+
+      - name: 运行单元测试
+        run: pytest -v
+
+      - name: 无界面采集冒烟测试
+        run: python main.py --headless --samples 5
+
+  # 任务 3：前两项全部通过后，在 Windows 上自动打包上位机 .exe
+  build:
+    name: 打包上位机 EXE (Windows)
+    needs: [lint, test]
+    runs-on: windows-latest
+    steps:
+      - name: 拉取代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 安装 PyInstaller
+        run: pip install pyinstaller
+
+      - name: 打包生成 SensorHostMonitor.exe
+        run: pyinstaller --onefile --windowed --paths src --name SensorHostMonitor main.py
+
+      - name: 上传构建产物 (Artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: SensorHostMonitor-Windows-EXE
+          path: dist/SensorHostMonitor.exe
